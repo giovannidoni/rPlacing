@@ -1,131 +1,85 @@
 const canvas = document.getElementById('colorCanvas');
 const ctx = canvas.getContext('2d');
-const gridSize = 500; // Fixed grid size of 500x500 subdivisions
-let cellWidth, cellHeight; // Will be dynamically calculated based on screen size
+const gridSize = 500;
+let cellWidth, cellHeight;
 
-let canvasState = []; // Array to store the current state of the canvas
+// Store the latest state sequence index (starts at 0)
+let stateSequence = 0;
 
-// Resize the canvas and recalculate cell size
+// Resize the canvas and recalculate the size of each grid cell
 function resizeCanvas() {
   canvas.width = window.innerWidth;
   canvas.height = window.innerHeight;
-  cellWidth = canvas.width / gridSize;  // Width of each cell based on canvas width
-  cellHeight = canvas.height / gridSize; // Height of each cell based on canvas height
-  initializeCanvas(); // Repaint canvas with default color
-  loadCanvasState(); // Load the saved state after initializing
+  cellWidth = canvas.width / gridSize;
+  cellHeight = canvas.height / gridSize;
 }
 
-// Function to get a random color from the API
-async function getRandomColor() {
-  try {
-    const response = await fetch('http://localhost:3000/random-color');
-    const data = await response.json();
-    const color = `#${data.colors[0].hex}`;
-    return color;
-  } catch (error) {
-    console.error('Error fetching color:', error);
-    return generateRandomColor();
+// Fetch and paint the entire canvas (on page load or when the full state is returned)
+async function paintFullCanvas() {
+  const response = await fetch('http://localhost:3000/canvas-state');
+  const data = await response.json();
+
+  // Paint the entire canvas with the fetched state
+  for (let row = 0; row < gridSize; row++) {
+    for (let col = 0; col < gridSize; col++) {
+      const color = data.canvasState[row][col];
+      paintSubdivision(row, col, color);
+    }
   }
+
+  // Draw the time and date
+  // drawTimeAndDate(ctx, canvas, data.formattedTime, data.formattedDate);
+
+  // Update the stateSequence with the current one from the server
+  stateSequence = data.stateSequence;
+  console.log('Full State Loaded. Current State Sequence:', stateSequence);
 }
 
-// Function to generate a random color locally
-function generateRandomColor() {
-  const randomColor = '#' + Math.floor(Math.random() * 16777215).toString(16).padStart(6, '0');
-  return randomColor;
-}
-
-// Function to paint a specific subdivision
+// Paint a specific subdivision
 function paintSubdivision(row, col, color) {
   ctx.fillStyle = color;
   ctx.fillRect(col * cellWidth, row * cellHeight, cellWidth, cellHeight);
 }
 
-// Function to paint a random subdivision and save its state
-async function paintRandomSubdivision() {
-  const randomRow = Math.floor(Math.random() * gridSize);
-  const randomCol = Math.floor(Math.random() * gridSize);
+// Fetch and apply all updates since the last known state sequence
+async function fetchUpdates() {
+  const response = await fetch(`http://localhost:3000/canvas-update?stateIndex=${stateSequence}`);
+  const data = await response.json();
 
-  // Get a random color from the API or generate locally
-  const color = await getRandomColor();
-
-  // Paint the subdivision
-  paintSubdivision(randomRow, randomCol, color);
-
-  // Update the state and save it
-  canvasState[randomRow * gridSize + randomCol] = color;
-  saveCanvasState();
-}
-
-// Save the current canvas state to localStorage
-function saveCanvasState() {
-  localStorage.setItem('canvasState', JSON.stringify(canvasState));
-}
-
-// Load the canvas state from localStorage
-function loadCanvasState() {
-  const savedState = JSON.parse(localStorage.getItem('canvasState'));
-  if (savedState) {
-    canvasState = savedState;
-    for (let row = 0; row < gridSize; row++) {
-      for (let col = 0; col < gridSize; col++) {
-        const color = canvasState[row * gridSize + col];
-        if (color) {
-          paintSubdivision(row, col, color);
-        }
-      }
-    }
+  // If we receive a null update, do nothing
+  if (data.updates === null) {
+    console.log('No updates needed, client is up-to-date.');
+    return;
   }
-}
 
-// Initially paint all cells in a default color
-function initializeCanvas() {
-  for (let row = 0; row < gridSize; row++) {
-    for (let col = 0; col < gridSize; col++) {
-      ctx.fillStyle = '#ffffff'; // White background
-      ctx.fillRect(col * cellWidth, row * cellHeight, cellWidth, cellHeight);
-    }
+  // If we receive a full state, repaint the entire canvas
+  if (data.fullStateReturned) {
+    console.log('Received full state, repainting canvas.');
+    return paintFullCanvas(); // Call function to repaint the entire canvas
   }
+
+  // Apply updates if we received them
+  data.updates.forEach(update => {
+    // Update the specific subdivision
+    paintSubdivision(update.row, update.col, update.color);
+
+    // Draw the updated time and date
+    // drawTimeAndDate(ctx, canvas, update.formattedTime, update.formattedDate);
+  });
+
+  // Update the stateSequence to the latest one from the server
+  stateSequence = data.stateSequence;
+
+  // Log the updated state sequence
+  console.log('Updated State Sequence:', stateSequence);
 }
 
-// Function to draw the current local time and date in the bottom-right corner
-function drawTimeAndDate() {
-  const now = new Date(); // Local date and time
-  const hours = String(now.getHours()).padStart(2, '0');
-  const minutes = String(now.getMinutes()).padStart(2, '0');
-  const seconds = String(now.getSeconds()).padStart(2, '0');
-  const day = String(now.getDate()).padStart(2, '0');
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  const year = now.getFullYear();
-  const customDate = `${year}${month}${day}`; // Custom date format: DD/MM/YYYY
-  const timeString = `${hours}${minutes}${seconds}`; // Time in HH:MM:SS
-  const dateTimeString = `${customDate}${timeString}`; // Date and time in one line
-
-  // Set the style for the time and date text
-  ctx.font = 'bold 36px "Helvetica Neue", Arial, sans-serif';
-  ctx.fillStyle = 'rgba(128, 128, 128, 0.8)';
-  ctx.textAlign = 'right';
-  ctx.textBaseline = 'bottom';
-
-  // Clear the area where the time and date will be drawn
-  ctx.clearRect(canvas.width - 480, canvas.height - 60, 480, 60);
-
-  // Draw the combined custom date and time in the bottom-right corner
-  ctx.fillText(dateTimeString, canvas.width - 20, canvas.height - 20);
-}
-
-// Continuously update the canvas to display the current time and date
-function updateCanvas() {
-  drawTimeAndDate();
-}
-
-// Resize the canvas to fill the screen and adapt when the window is resized
-window.addEventListener('resize', resizeCanvas);
-
-// Initialize the canvas for the first time
+// Initialize the canvas and paint it on first load
 resizeCanvas();
+window.addEventListener('load', paintFullCanvas);
 
-// Change a subdivision color every 5 seconds
-setInterval(paintRandomSubdivision, 1000);
+// Fetch updates from the server every 5 seconds (or as needed)
+setInterval(fetchUpdates, 2500);
 
-// Update the time every second
-setInterval(updateCanvas, 1000);
+// Resize the canvas when the window is resized
+window.addEventListener('resize', resizeCanvas);

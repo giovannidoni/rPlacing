@@ -4,47 +4,108 @@ const cors = require('cors');
 const app = express();
 const PORT = 3000;
 
-// Enable CORS so the website can fetch the API
-app.use(cors());
+app.use(cors()); // Enable CORS
 
-// Predefined sequence of colors for the /color-by-index route
-const colorSequence = ['#FF5733', '#33FF57', '#3357FF', '#F7DC6F', '#9B59B6', '#E74C3C', '#1ABC9C'];
+// Create a 500x500 grid filled with initial colors (white)
+const gridSize = 500;
+let canvasState = Array(gridSize).fill().map(() => Array(gridSize).fill('#FFFFFF'));
+
+// Initialize the state sequence (starts at 0)
+let stateSequence = 0;
+
+// Maximum number of updates to store
+const MAX_UPDATES = 100; // Maximum number of updates to keep track of
+
+// Array to keep track of the last `N` updates
+let updates = [];
 
 // Function to generate a random color in hex format
 function generateRandomColor() {
-  const randomColor = '#' + Math.floor(Math.random() * 16777215).toString(16).padStart(6, '0');
-  return randomColor;
+  return '#' + Math.floor(Math.random() * 16777215).toString(16).padStart(6, '0');
 }
 
-// Function to return a color based on an index from the sequence
-function getColorByIndex(index) {
-  const colorsLength = colorSequence.length;
-  // Modulo to wrap around the sequence if the index exceeds the array length
-  const validIndex = index % colorsLength;
-  return colorSequence[validIndex];
-}
+// Function to update one random subdivision in the canvas state
+function updateSubdivision() {
+  const randomRow = Math.floor(Math.random() * gridSize);
+  const randomCol = Math.floor(Math.random() * gridSize);
+  const newColor = generateRandomColor();
 
-// Route 1: Returns a random color
-app.get('/random-color', (req, res) => {
-  const color = generateRandomColor(); // Generate a random color
-  console.log(`Returning random color ${color}`);
-  res.json({ color }); // Send the color as a JSON response
-});
+  // Update the color of the random subdivision
+  canvasState[randomRow][randomCol] = newColor;
 
-// Route 2: Returns a color based on an index
-app.get('/color-by-index', (req, res) => {
-  const { index } = req.query; // Extract the index from the query parameter
-  const numericIndex = parseInt(index, 10); // Convert the index to a number
+  // Increment the state sequence
+  stateSequence++;
 
-  // Validate the index (must be a valid number)
-  if (isNaN(numericIndex) || numericIndex < 0) {
-    return res.status(400).json({ error: 'Invalid index. Please provide a valid number.' });
+  // Store the update in the updates array
+  const update = {
+    row: randomRow,
+    col: randomCol,
+    color: newColor,
+    stateSequence, // Include the updated state sequence
+    formattedTime: new Date().toLocaleTimeString(),
+    formattedDate: new Date().toLocaleDateString(),
+  };
+
+  // Add the update to the updates array and maintain only the last N updates
+  updates.push(update);
+  if (updates.length > MAX_UPDATES) {
+    updates.shift(); // Remove the oldest update if we exceed the limit
   }
 
-  // Get the color from the sequence based on the index
-  const color = getColorByIndex(numericIndex);
-  console.log(`Returning sequence color ${color}`);
-  res.json({ color }); // Send the color as a JSON response
+  console.log(`Updated subdivision: Row ${randomRow}, Col ${randomCol}, Color ${newColor}, Sequence: ${stateSequence}`);
+}
+
+// Function to return the entire canvas state (on initial load or when the client's state is outdated)
+function getFullState() {
+  return {
+    canvasState, // The full canvas state (2D array of colors)
+    stateSequence, // Include the current state sequence
+    formattedTime: new Date().toLocaleTimeString(),
+    formattedDate: new Date().toLocaleDateString(),
+    fullStateReturned: true, // Indicate that the full state was returned
+  };
+}
+
+// Function to return all updates since a given state index
+function getUpdatesSince(stateIndex) {
+  return {
+    updates: updates.filter(update => update.stateSequence > stateIndex),
+    stateSequence, // Always include the current stateSequence in updates
+    fullStateReturned: false, // Indicate that this is not the full state
+  };
+}
+
+// Start the periodic updates (frequency in milliseconds)
+const updateFrequency = 5000; // Update every 5 seconds
+setInterval(updateSubdivision, updateFrequency);
+
+// Endpoint to get the full canvas state (used on the first load or if client's state is outdated)
+app.get('/canvas-state', (req, res) => {
+  res.json(getFullState());
+});
+
+// Endpoint to get all updates since the provided state index
+app.get('/canvas-update', (req, res) => {
+  const stateIndex = parseInt(req.query.stateIndex, 10); // Get stateIndex from query params
+  if (isNaN(stateIndex)) {
+    return res.status(400).json({ error: 'Invalid or missing stateIndex' });
+  }
+
+  // If the client's stateSequence matches the server's current stateSequence, return a null update
+  if (stateIndex === stateSequence) {
+    console.log(`Client's stateSequence (${stateIndex}) matches the server. No updates to send.`);
+    return res.json({ updates: null });
+  }
+
+  // If the difference between the server's stateSequence and the client's stateIndex is greater than MAX_UPDATES, return the full state
+  if (stateSequence - stateIndex > MAX_UPDATES) {
+    console.log(`Client requested stateIndex ${stateIndex}, which is too old. Returning full state.`);
+    return res.json(getFullState()); // Full canvas state returned if the client's state is outdated
+  }
+
+  // Otherwise, return updates since the provided state index
+  const updatesSince = getUpdatesSince(stateIndex);
+  res.json(updatesSince);
 });
 
 // Start the server
