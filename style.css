@@ -1,0 +1,19 @@
+/* Style for the entire page */
+body,
+html {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  overflow: hidden;
+  /* Hide scrollbars */
+}
+
+/* Make the canvas fill the entire screen */
+canvas {
+  display: block;
+  /* Prevent scrollbars */
+  width: 100vw;
+  /* Full viewport width */
+  height: 100vh;
+  /* Full viewport height */
+}
