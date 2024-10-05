@@ -49,7 +49,7 @@ function generateRandomColor() {
 
 // Function to generate a random color in hex format
 function generateRplaceColor() {
-  const { color, x, y } = pixelData[stateSequence]
+  const { pixel_color: color, x, y } = pixelData[stateSequence];
   return {
     color: color,          // The generated random color
     position: { row: x, col: y } // The random subdivision's position
@@ -130,7 +130,7 @@ app.get('/canvas-update', (req, res) => {
 
   // If the client's stateSequence matches the server's current stateSequence, return a null update
   if (stateIndex === stateSequence) {
-    console.log(`Client's stateSequence (${stateIndex}) matches the server. No updates to send.`);
+    // console.log(`Client's stateSequence (${stateIndex}) matches the server. No updates to send.`);
     return res.json({ updates: null });
   }
 
@@ -142,6 +142,8 @@ app.get('/canvas-update', (req, res) => {
 
   // Otherwise, return updates since the provided state index
   const updatesSince = getUpdatesSince(stateIndex);
+  // console.log(`Sent update for state ${stateSequence} from state. ${stateIndex}`);
+
   res.json(updatesSince);
 });
 

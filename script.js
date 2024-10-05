@@ -1,10 +1,9 @@
 const canvas = document.getElementById('colorCanvas');
 const ctx = canvas.getContext('2d');
-const gridSize = 2000;
+const gridSize = 2000; // Number of rows and columns
 let cellWidth, cellHeight;
-
-// Store the latest state sequence index (starts at 0)
-let stateSequence = 0;
+let stateSequence = 0; // Store the latest state sequence index
+let gridData = null; // Store the fetched canvas state
 
 // Resize the canvas and recalculate the size of each grid cell
 function resizeCanvas() {
@@ -14,64 +13,82 @@ function resizeCanvas() {
   cellHeight = canvas.height / gridSize;
 }
 
-// Fetch and paint the entire canvas (on page load or when the full state is returned)
-async function paintFullCanvas() {
-  const response = await fetch('http://localhost:3000/canvas-state');
-  const data = await response.json();
-
-  // Paint the entire canvas with the fetched state
-  for (let row = 0; row < gridSize; row++) {
-    for (let col = 0; col < gridSize; col++) {
-      const color = data.canvasState[row][col];
-      paintSubdivision(row, col, color);
-    }
-  }
-
-  // Draw the time and date
-  // drawTimeAndDate(ctx, canvas, data.formattedTime, data.formattedDate);
-
-  // Update the stateSequence with the current one from the server
-  stateSequence = data.stateSequence;
-  console.log('Full State Loaded. Current State Sequence:', stateSequence);
-}
-
-// Paint a specific subdivision
+// Paint a specific subdivision (cell) on the grid
 function paintSubdivision(row, col, color) {
   ctx.fillStyle = color;
   ctx.fillRect(col * cellWidth, row * cellHeight, cellWidth, cellHeight);
 }
 
+// Fetch and paint the entire canvas (on page load or when the full state is returned)
+async function paintFullCanvas() {
+  try {
+    const response = await fetch('http://localhost:3000/canvas-state');
+    const data = await response.json();
+
+    if (!data.canvasState || data.canvasState.length === 0) {
+      return;
+    }
+
+    gridData = data; // Store the fetched data globally
+
+    // Paint only the visible portion of the canvas once
+    const visibleRows = gridSize; // Could restrict to visible part if desired
+    const visibleCols = gridSize; // Could restrict to visible part if desired
+    for (let row = 0; row < visibleRows; row++) {
+      for (let col = 0; col < visibleCols; col++) {
+        paintSubdivision(row, col, data.canvasState[row][col]);
+      }
+    }
+
+    stateSequence = data.stateSequence;
+    console.log('Full State Loaded. Current State Sequence:', stateSequence);
+  } catch (err) {
+    console.error('Error fetching the canvas state:', err);
+  }
+}
+
 // Fetch and apply all updates since the last known state sequence
 async function fetchUpdates() {
-  const response = await fetch(`http://localhost:3000/canvas-update?stateIndex=${stateSequence}`);
-  const data = await response.json();
+  try {
+    const response = await fetch(`http://localhost:3000/canvas-update?stateIndex=${stateSequence}`);
+    const data = await response.json();
 
-  // If we receive a null update, do nothing
-  if (data.updates === null) {
-    // console.log('No updates needed, client is up-to-date.');
-    return;
+    // // Log the response for debugging
+    // console.log('Fetched updates:', data);
+
+    // Ensure that the updates array exists before looping
+    if (!data.updates || data.updates.length === 0) {
+      // console.log('No updates to process.'); // No updates from server
+      return; // No updates available, so we exit the function
+    }
+
+    // Apply individual updates (safely handled)
+    data.updates.forEach(update => {
+      // Log each update to verify the content
+      // console.log(`Applying update for row: ${update.row}, col: ${update.col}, color: ${update.color}`);
+
+      // Ensure the update has valid row, col, and color
+      if (update.row != null && update.col != null && update.color) {
+        // Paint the subdivision on the canvas
+        paintSubdivision(update.row, update.col, update.color);
+
+        // Update the gridData to reflect the new state
+        if (gridData && gridData.canvasState) {
+          gridData.canvasState[update.row][update.col] = update.color;
+          // console.log(`Updated state for row ${update.row}, col ${update.col}`);
+        }
+      } else {
+        console.warn(`Invalid update data:`, update); // Warn if the data is invalid
+      }
+    });
+
+    // Log the previous and new state sequences
+    // console.log(`Previous state sequence: ${stateSequence}`);
+    stateSequence = data.stateSequence; // Update the sequence number
+    // console.log(`Updated state sequence: ${stateSequence}`);
+  } catch (err) {
+    console.error('Error fetching updates:', err);
   }
-
-  // If we receive a full state, repaint the entire canvas
-  if (data.fullStateReturned) {
-    // console.log('Received full state, repainting canvas.');
-    return paintFullCanvas(); // Call function to repaint the entire canvas
-  }
-
-  // Apply updates if we received them
-  data.updates.forEach(update => {
-    // Update the specific subdivision
-    paintSubdivision(update.row, update.col, update.color);
-
-    // Draw the updated time and date
-    // drawTimeAndDate(ctx, canvas, update.formattedTime, update.formattedDate);
-  });
-
-  // Update the stateSequence to the latest one from the server
-  stateSequence = data.stateSequence;
-
-  // Log the updated state sequence
-  // console.log('Updated State Sequence:', stateSequence);
 }
 
 // Initialize the canvas and paint it on first load
