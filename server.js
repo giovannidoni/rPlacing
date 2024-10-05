@@ -1,17 +1,23 @@
 const express = require('express');
 const cors = require('cors');
+const fs = require('fs'); // Import the file system module
+const path = require('path'); // Import path module for working with file paths
 
 const app = express();
 const PORT = 3000;
+let EPOCH = 0;
+
 
 app.use(cors()); // Enable CORS
 
-// Create a 500x500 grid filled with initial colors (white)
-const gridSize = 500;
+const dataPath = path.join(__dirname, 'data/rplace_2022_0.json'); // This constructs the path to initialState.json in the repo
+
+// Create a 2000x2000 grid filled with initial colors (white)
+const gridSize = 2000;
 let canvasState = Array(gridSize).fill().map(() => Array(gridSize).fill('#FFFFFF'));
 
 // Initialize the state sequence (starts at 0)
-let stateSequence = 0;
+let stateSequence = 0; // This is a global variable
 
 // Maximum number of updates to store
 const MAX_UPDATES = 100; // Maximum number of updates to keep track of
@@ -19,29 +25,57 @@ const MAX_UPDATES = 100; // Maximum number of updates to keep track of
 // Array to keep track of the last `N` updates
 let updates = [];
 
-// Function to generate a random color in hex format
+try {
+  const pixelFile = fs.readFileSync(dataPath, 'utf8'); // Synchronously read the JSON file
+  pixelData = JSON.parse(pixelFile); // Parse the JSON file to a JavaScript object
+  EPOCH = pixelData.length;
+  console.log('Initial state loaded from JSON file.');
+} catch (err) {
+  console.error('Error reading initialState.json:', err);
+  process.exit(1); // Exit the process if there's an error loading the file
+}
+
+// Function to generate a random color and return it along with a random subdivision's position
 function generateRandomColor() {
-  return '#' + Math.floor(Math.random() * 16777215).toString(16).padStart(6, '0');
+  const randomRow = Math.floor(Math.random() * gridSize);
+  const randomCol = Math.floor(Math.random() * gridSize);
+  const newColor = '#' + Math.floor(Math.random() * 16777215).toString(16).padStart(6, '0');
+
+  return {
+    color: newColor,          // The generated random color
+    position: { row: randomRow, col: randomCol } // The random subdivision's position
+  };
+}
+
+// Function to generate a random color in hex format
+function generateRplaceColor() {
+  const { color, x, y } = pixelData[stateSequence]
+  return {
+    color: color,          // The generated random color
+    position: { row: x, col: y } // The random subdivision's position
+  };
 }
 
 // Function to update one random subdivision in the canvas state
 function updateSubdivision() {
-  const randomRow = Math.floor(Math.random() * gridSize);
-  const randomCol = Math.floor(Math.random() * gridSize);
-  const newColor = generateRandomColor();
+  if (stateSequence == EPOCH) {
+    stateSequence = 0;
+  }
+  const result = generateRplaceColor(); // Call the updated generateRandomColor function
+  const { color, position } = result;
 
   // Update the color of the random subdivision
-  canvasState[randomRow][randomCol] = newColor;
+  canvasState[position.row][position.col] = color;
 
-  // Increment the state sequence
-  stateSequence++;
+  // Directly increment the global `stateSequence`
+  stateSequence++;  // Global update, no local destructuring
 
   // Store the update in the updates array
   const update = {
-    row: randomRow,
-    col: randomCol,
-    color: newColor,
-    stateSequence, // Include the updated state sequence
+    row: position.row,
+    col: position.col,
+    color: color,
+    stateSequence, // Include the updated state sequence (global)
     formattedTime: new Date().toLocaleTimeString(),
     formattedDate: new Date().toLocaleDateString(),
   };
@@ -52,14 +86,14 @@ function updateSubdivision() {
     updates.shift(); // Remove the oldest update if we exceed the limit
   }
 
-  console.log(`Updated subdivision: Row ${randomRow}, Col ${randomCol}, Color ${newColor}, Sequence: ${stateSequence}`);
+  // console.log(`Updated subdivision: Row ${position.row}, Col ${position.col}, Color ${color}, Sequence: ${stateSequence}`);
 }
 
 // Function to return the entire canvas state (on initial load or when the client's state is outdated)
 function getFullState() {
   return {
     canvasState, // The full canvas state (2D array of colors)
-    stateSequence, // Include the current state sequence
+    stateSequence, // Include the current global state sequence
     formattedTime: new Date().toLocaleTimeString(),
     formattedDate: new Date().toLocaleDateString(),
     fullStateReturned: true, // Indicate that the full state was returned
@@ -70,14 +104,17 @@ function getFullState() {
 function getUpdatesSince(stateIndex) {
   return {
     updates: updates.filter(update => update.stateSequence > stateIndex),
-    stateSequence, // Always include the current stateSequence in updates
+    stateSequence, // Always include the current global stateSequence in updates
     fullStateReturned: false, // Indicate that this is not the full state
   };
 }
 
 // Start the periodic updates (frequency in milliseconds)
-const updateFrequency = 5000; // Update every 5 seconds
-setInterval(updateSubdivision, updateFrequency);
+const updateFrequency = 500; // Update every 5 seconds
+setInterval(() => {
+  // Call the update function that modifies the global stateSequence
+  updateSubdivision();
+}, updateFrequency);
 
 // Endpoint to get the full canvas state (used on the first load or if client's state is outdated)
 app.get('/canvas-state', (req, res) => {

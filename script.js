@@ -1,6 +1,6 @@
 const canvas = document.getElementById('colorCanvas');
 const ctx = canvas.getContext('2d');
-const gridSize = 500;
+const gridSize = 2000;
 let cellWidth, cellHeight;
 
 // Store the latest state sequence index (starts at 0)
@@ -48,13 +48,13 @@ async function fetchUpdates() {
 
   // If we receive a null update, do nothing
   if (data.updates === null) {
-    console.log('No updates needed, client is up-to-date.');
+    // console.log('No updates needed, client is up-to-date.');
     return;
   }
 
   // If we receive a full state, repaint the entire canvas
   if (data.fullStateReturned) {
-    console.log('Received full state, repainting canvas.');
+    // console.log('Received full state, repainting canvas.');
     return paintFullCanvas(); // Call function to repaint the entire canvas
   }
 
@@ -71,7 +71,7 @@ async function fetchUpdates() {
   stateSequence = data.stateSequence;
 
   // Log the updated state sequence
-  console.log('Updated State Sequence:', stateSequence);
+  // console.log('Updated State Sequence:', stateSequence);
 }
 
 // Initialize the canvas and paint it on first load
@@ -79,7 +79,7 @@ resizeCanvas();
 window.addEventListener('load', paintFullCanvas);
 
 // Fetch updates from the server every 5 seconds (or as needed)
-setInterval(fetchUpdates, 2500);
+setInterval(fetchUpdates, 250);
 
 // Resize the canvas when the window is resized
 window.addEventListener('resize', resizeCanvas);

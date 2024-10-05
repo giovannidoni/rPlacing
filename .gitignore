@@ -76,3 +76,4 @@ html-report/
 # System specific files
 .DS_Store
 Thumbs.db
+data/*
