@@ -3,6 +3,7 @@ const ctx = canvas.getContext('2d');
 const gridSize = 2000; // Number of rows and columns
 let cellWidth, cellHeight;
 let stateSequence = 0; // Store the latest state sequence index
+let printStateSequence = null; // Store the latest state sequence index
 let gridData = null; // Store the fetched canvas state
 
 // Resize the canvas and recalculate the size of each grid cell
@@ -11,6 +12,19 @@ function resizeCanvas() {
   canvas.height = window.innerHeight;
   cellWidth = canvas.width / gridSize;
   cellHeight = canvas.height / gridSize;
+  reDraw();
+}
+
+async function reDraw() {
+
+  // Paint only the visible portion of the canvas once
+  const visibleRows = gridSize; // Could restrict to visible part if desired
+  const visibleCols = gridSize; // Could restrict to visible part if desired
+  for (let row = 0; row < visibleRows; row++) {
+    for (let col = 0; col < visibleCols; col++) {
+      paintSubdivision(row, col, gridData.canvasState[row][col]);
+    }
+  }
 }
 
 // Paint a specific subdivision (cell) on the grid
@@ -18,6 +32,49 @@ function paintSubdivision(row, col, color) {
   ctx.fillStyle = color;
   ctx.fillRect(col * cellWidth, row * cellHeight, cellWidth, cellHeight);
 }
+
+// Function to draw the current local time and date in the bottom-right corner
+function drawTimeAndDate(ctx, canvas) {
+  const now = new Date(); // Local date and time
+  const hours = String(now.getHours()).padStart(2, '0');
+  const minutes = String(now.getMinutes()).padStart(2, '0');
+  const seconds = String(now.getSeconds()).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const year = now.getFullYear();
+  const customDate = `${year}${month}${day}`; // Custom date format: YYYYMMDD
+  const timeString = `${hours}${minutes}${seconds}`; // Time in HHMMSS
+  const dateTimeString = `${customDate}${timeString}`; // Date and time in one line
+
+  // Set the style for the time and date text
+  ctx.font = 'bold 36px "Helvetica Neue", Arial, sans-serif';
+  ctx.fillStyle = 'rgba(128, 128, 128, 0.8)'; // Gray text with slight transparency
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'bottom';
+
+  // Clear the area where the time and date will be drawn
+  ctx.clearRect(canvas.width - 480, canvas.height - 60, 480, 60);
+  // Draw the combined custom date and time in the bottom-right corner
+  ctx.fillText(dateTimeString, canvas.width - 20, canvas.height - 20);
+
+  // Set the style for the state sequence (bottom-right corner)
+  ctx.font = 'bold 36px "Helvetica Neue", Arial, sans-serif';
+  ctx.fillStyle = 'rgba(255, 69, 0, 0.8)'; // Orange text color
+  ctx.textAlign = 'left'; // Align text to the right
+  ctx.textBaseline = 'top'; // Align text to the bottom
+
+  // Clear the area in the top-left corner where the date/time will be drawn (if needed)
+  if (stateSequence % 500 == 0) {
+    printStateSequence = stateSequence;
+    // Draw the combined custom date and time in the bottom-right corner
+  }
+  if (printStateSequence) {
+    ctx.clearRect(0, 0, 480, 60);
+    // Draw the date and time in the top-left corner
+    ctx.fillText(`${printStateSequence}`, 10, 10); // Position at (10, 10)
+  }
+}
+
 
 // Fetch and paint the entire canvas (on page load or when the full state is returned)
 async function paintFullCanvas() {
@@ -41,10 +98,12 @@ async function paintFullCanvas() {
     }
 
     stateSequence = data.stateSequence;
+    printStateSequence = stateSequence;
     console.log('Full State Loaded. Current State Sequence:', stateSequence);
   } catch (err) {
     console.error('Error fetching the canvas state:', err);
   }
+  drawTimeAndDate(ctx, canvas);
 }
 
 // Fetch and apply all updates since the last known state sequence
@@ -89,6 +148,7 @@ async function fetchUpdates() {
   } catch (err) {
     console.error('Error fetching updates:', err);
   }
+  drawTimeAndDate(ctx, canvas);
 }
 
 // Initialize the canvas and paint it on first load
@@ -96,7 +156,7 @@ resizeCanvas();
 window.addEventListener('load', paintFullCanvas);
 
 // Fetch updates from the server every 5 seconds (or as needed)
-setInterval(fetchUpdates, 250);
+setInterval(fetchUpdates, 100);
 
 // Resize the canvas when the window is resized
 window.addEventListener('resize', resizeCanvas);

@@ -110,7 +110,7 @@ function getUpdatesSince(stateIndex) {
 }
 
 // Start the periodic updates (frequency in milliseconds)
-const updateFrequency = 500; // Update every 5 seconds
+const updateFrequency = 200; // Update every 5 seconds
 setInterval(() => {
   // Call the update function that modifies the global stateSequence
   updateSubdivision();
