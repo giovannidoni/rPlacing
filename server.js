@@ -13,7 +13,7 @@ app.use(cors()); // Enable CORS
 const dataPath = path.join(__dirname, 'data/rplace_2022_0.json'); // This constructs the path to initialState.json in the repo
 
 // Create a 2000x2000 grid filled with initial colors (white)
-const gridSize = 2000;
+const gridSize = 1000;
 let canvasState = Array(gridSize).fill().map(() => Array(gridSize).fill('#FFFFFF'));
 
 // Initialize the state sequence (starts at 0)
@@ -24,6 +24,8 @@ const MAX_UPDATES = 100; // Maximum number of updates to keep track of
 
 // Array to keep track of the last `N` updates
 let updates = [];
+
+let timestamp = 1648818235;
 
 try {
   const pixelFile = fs.readFileSync(dataPath, 'utf8'); // Synchronously read the JSON file
@@ -49,9 +51,10 @@ function generateRandomColor() {
 
 // Function to generate a random color in hex format
 function generateRplaceColor() {
-  const { pixel_color: color, x, y } = pixelData[stateSequence];
+  const { pixel_color: color, x, y, timestamp } = pixelData[stateSequence];
   return {
     color: color,          // The generated random color
+    timestamp: timestamp, // The timestamp
     position: { row: x, col: y } // The random subdivision's position
   };
 }
@@ -62,7 +65,7 @@ function updateSubdivision() {
     stateSequence = 0;
   }
   const result = generateRplaceColor(); // Call the updated generateRandomColor function
-  const { color, position } = result;
+  const { color, position, timestamp } = result;
 
   // Update the color of the random subdivision
   canvasState[position.row][position.col] = color;
@@ -76,6 +79,7 @@ function updateSubdivision() {
     col: position.col,
     color: color,
     stateSequence, // Include the updated state sequence (global)
+    timestamp: timestamp,
     formattedTime: new Date().toLocaleTimeString(),
     formattedDate: new Date().toLocaleDateString(),
   };
@@ -94,6 +98,7 @@ function getFullState() {
   return {
     canvasState, // The full canvas state (2D array of colors)
     stateSequence, // Include the current global state sequence
+    timestamp,
     formattedTime: new Date().toLocaleTimeString(),
     formattedDate: new Date().toLocaleDateString(),
     fullStateReturned: true, // Indicate that the full state was returned
@@ -104,13 +109,14 @@ function getFullState() {
 function getUpdatesSince(stateIndex) {
   return {
     updates: updates.filter(update => update.stateSequence > stateIndex),
+    timestamp: updates[updates.length - 1].timestamp,
     stateSequence, // Always include the current global stateSequence in updates
     fullStateReturned: false, // Indicate that this is not the full state
   };
 }
 
 // Start the periodic updates (frequency in milliseconds)
-const updateFrequency = 200; // Update every 5 seconds
+const updateFrequency = 100; // Update every 5 seconds
 setInterval(() => {
   // Call the update function that modifies the global stateSequence
   updateSubdivision();

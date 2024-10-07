@@ -17,3 +17,11 @@ canvas {
   height: 100vh;
   /* Full viewport height */
 }
+
+#timeDisplay {
+  font-size: 36px;
+  font-weight: bold;
+  margin-top: 20px;
+  color: rgb(211, 12, 12);
+  /* You can change this color to whatever you prefer */
+}

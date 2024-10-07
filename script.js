@@ -1,10 +1,20 @@
 const canvas = document.getElementById('colorCanvas');
 const ctx = canvas.getContext('2d');
-const gridSize = 2000; // Number of rows and columns
+const gridSize = 1000; // Number of rows and columns
+const initial_canvasState = Array(gridSize).fill().map(() => Array(gridSize).fill('#FFFFFF'));
+
 let cellWidth, cellHeight;
 let stateSequence = 0; // Store the latest state sequence index
+let timestamp = 1648818235;
 let printStateSequence = null; // Store the latest state sequence index
-let gridData = null; // Store the fetched canvas state
+let gridData = {
+  canvasState: initial_canvasState,
+  stateSequence: 0, // Include the current global state sequence
+  timestamp,
+  formattedTime: new Date().toLocaleTimeString(),
+  formattedDate: new Date().toLocaleDateString(),
+  fullStateReturned: null, // Indicate that the full state was returned
+};
 
 // Resize the canvas and recalculate the size of each grid cell
 function resizeCanvas() {
@@ -48,30 +58,43 @@ function drawTimeAndDate(ctx, canvas) {
 
   // Set the style for the time and date text
   ctx.font = 'bold 36px "Helvetica Neue", Arial, sans-serif';
-  ctx.fillStyle = 'rgba(128, 128, 128, 0.8)'; // Gray text with slight transparency
+  ctx.fillStyle = 'rgba(255, 69, 0, 0.8)'; // Orange text color
   ctx.textAlign = 'right';
   ctx.textBaseline = 'bottom';
 
-  // Clear the area where the time and date will be drawn
-  ctx.clearRect(canvas.width - 480, canvas.height - 60, 480, 60);
+  // Define relative width and height for the area to clear
+  const clearWidth = 300;  // 25% of the canvas width
+  const clearHeight = 48; // 10% of the canvas height
+
+  // Clear the area where the time and date will be drawn, adjusting to screen size
+  ctx.clearRect(canvas.width - clearWidth, canvas.height - clearHeight, clearWidth, clearHeight);
+
+  // Set the position to draw the text in the bottom-right corner with a small margin
+  const marginX = 250;  // 2% margin from the right
+  const marginY = 48; // 2% margin from the bottom
+
   // Draw the combined custom date and time in the bottom-right corner
-  ctx.fillText(dateTimeString, canvas.width - 20, canvas.height - 20);
+  ctx.fillText(dateTimeString, canvas.width, canvas.height);
 
   // Set the style for the state sequence (bottom-right corner)
-  ctx.font = 'bold 36px "Helvetica Neue", Arial, sans-serif';
+  ctx.font = 'bold 24px "Verdana", Arial, sans-serif';
   ctx.fillStyle = 'rgba(255, 69, 0, 0.8)'; // Orange text color
   ctx.textAlign = 'left'; // Align text to the right
   ctx.textBaseline = 'top'; // Align text to the bottom
 
   // Clear the area in the top-left corner where the date/time will be drawn (if needed)
-  if (stateSequence % 500 == 0) {
+  if (stateSequence % 10 == 0) {
     printStateSequence = stateSequence;
     // Draw the combined custom date and time in the bottom-right corner
   }
   if (printStateSequence) {
-    ctx.clearRect(0, 0, 480, 60);
+    ctx.clearRect(0, 0, 500, 48);
     // Draw the date and time in the top-left corner
-    ctx.fillText(`${printStateSequence}`, 10, 10); // Position at (10, 10)
+    // ctx.fillText(`${printStateSequence}`, 10, 10); // Position at (10, 10)
+    const date = new Date(timestamp * 1000);
+
+    ctx.fillText(`r/place ${date.toISOString().replace('T', ' ').substring(0, 19)}`, 10, 10); // Position at (10, 10)
+
   }
 }
 
@@ -87,13 +110,15 @@ async function paintFullCanvas() {
     }
 
     gridData = data; // Store the fetched data globally
+    timestamp = data.timestamp;
+    console.log('e:', data);
 
     // Paint only the visible portion of the canvas once
     const visibleRows = gridSize; // Could restrict to visible part if desired
     const visibleCols = gridSize; // Could restrict to visible part if desired
     for (let row = 0; row < visibleRows; row++) {
       for (let col = 0; col < visibleCols; col++) {
-        paintSubdivision(row, col, data.canvasState[row][col]);
+        paintSubdivision(col, row, data.canvasState[row][col]);
       }
     }
 
@@ -133,7 +158,7 @@ async function fetchUpdates() {
 
         // Update the gridData to reflect the new state
         if (gridData && gridData.canvasState) {
-          gridData.canvasState[update.row][update.col] = update.color;
+          gridData.canvasState[update.col][update.row] = update.color;
           // console.log(`Updated state for row ${update.row}, col ${update.col}`);
         }
       } else {
@@ -144,6 +169,7 @@ async function fetchUpdates() {
     // Log the previous and new state sequences
     // console.log(`Previous state sequence: ${stateSequence}`);
     stateSequence = data.stateSequence; // Update the sequence number
+    timestamp = data.timestamp;
     // console.log(`Updated state sequence: ${stateSequence}`);
   } catch (err) {
     console.error('Error fetching updates:', err);
@@ -156,7 +182,7 @@ resizeCanvas();
 window.addEventListener('load', paintFullCanvas);
 
 // Fetch updates from the server every 5 seconds (or as needed)
-setInterval(fetchUpdates, 100);
+setInterval(fetchUpdates, 5000);
 
 // Resize the canvas when the window is resized
 window.addEventListener('resize', resizeCanvas);
