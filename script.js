@@ -1,157 +1,82 @@
 const canvas = document.getElementById('colorCanvas');
 const ctx = canvas.getContext('2d');
-const gridSize = 1000; // Number of rows and columns
-const initial_canvasState = Array(gridSize).fill().map(() => Array(gridSize).fill('#FFFFFF'));
-
+const gridSize = 1000;
 let cellWidth, cellHeight;
-let stateSequence = 0; // Store the latest state sequence index
-let timestamp = 1648818235;
-let printStateSequence = null; // Store the latest state sequence index
-let gridData = {
-  canvasState: initial_canvasState,
-  stateSequence: 0, // Include the current global state sequence
-  timestamp,
-  formattedTime: new Date().toLocaleTimeString(),
-  formattedDate: new Date().toLocaleDateString(),
-  fullStateReturned: null, // Indicate that the full state was returned
-};
 
-// Resize the canvas and recalculate the size of each grid cell
+// Initialize canvas state (1000x1000)
+const canvasState = new Array(gridSize).fill(0).map(() => new Array(gridSize).fill('#FFFFFF'));
+
 function resizeCanvas() {
   canvas.width = window.innerWidth;
   canvas.height = window.innerHeight;
   cellWidth = canvas.width / gridSize;
   cellHeight = canvas.height / gridSize;
-  reDraw();
+  drawCanvas();
 }
 
-async function reDraw() {
-
-  // Paint only the visible portion of the canvas once
-  const visibleRows = gridSize; // Could restrict to visible part if desired
-  const visibleCols = gridSize; // Could restrict to visible part if desired
-  for (let row = 0; row < visibleRows; row++) {
-    for (let col = 0; col < visibleCols; col++) {
-      paintSubdivision(row, col, gridData.canvasState[row][col]);
-    }
-  }
-}
-
-// Paint a specific subdivision (cell) on the grid
-function paintSubdivision(row, col, color) {
-  ctx.fillStyle = color;
-  ctx.fillRect(col * cellWidth, row * cellHeight, cellWidth, cellHeight);
-}
-
-// Function to draw the current local time and date in the bottom-right corner
-function drawTimeAndDate(ctx, canvas) {
-  // Set the style for the state sequence (bottom-right corner)
-  ctx.font = 'bold 24px "Verdana", Arial, sans-serif';
-  ctx.fillStyle = 'rgba(255, 69, 0, 0.8)'; // Orange text color
-  ctx.textAlign = 'left'; // Align text to the right
-  ctx.textBaseline = 'top'; // Align text to the bottom
-
-  // Clear the area in the top-left corner where the date/time will be drawn (if needed)
-  if (stateSequence % 10 == 0) {
-    printStateSequence = stateSequence;
-    // Draw the combined custom date and time in the bottom-right corner
-  }
-  if (printStateSequence) {
-    ctx.clearRect(0, 0, 500, 48);
-    // Draw the date and time in the top-left corner
-    // ctx.fillText(`${printStateSequence}`, 10, 10); // Position at (10, 10)
-    const date = new Date(timestamp * 1000);
-
-    ctx.fillText(`r/place ${date.toISOString().replace('T', ' ').substring(0, 19)}`, 10, 10); // Position at (10, 10)
-
-  }
-}
-
-
-// Fetch and paint the entire canvas (on page load or when the full state is returned)
-async function paintFullCanvas() {
-  try {
-    const response = await fetch('http://localhost:3000/canvas-state');
-    const data = await response.json();
-
-    if (!data.canvasState || data.canvasState.length === 0) {
-      return;
-    }
-
-    gridData = data; // Store the fetched data globally
-    timestamp = data.timestamp;
-    console.log('e:', data);
-
-    // Paint only the visible portion of the canvas once
-    const visibleRows = gridSize; // Could restrict to visible part if desired
-    const visibleCols = gridSize; // Could restrict to visible part if desired
-    for (let row = 0; row < visibleRows; row++) {
-      for (let col = 0; col < visibleCols; col++) {
-        paintSubdivision(col, row, data.canvasState[row][col]);
+function drawCanvas() {
+  // Clear canvas
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  
+  // Optimization: Only draw visible pixels? 
+  // For now, draw all. Note: Drawing 1M rects every frame is slow.
+  // We should only draw updates or draw onto an offscreen canvas.
+  // But given standard canvas performance, let's just draw what we have when resized.
+  // Actually, we should only draw invalidations.
+  
+  for (let r = 0; r < gridSize; r++) {
+    for (let c = 0; c < gridSize; c++) {
+      if (canvasState[r][c] !== '#FFFFFF') {
+        ctx.fillStyle = canvasState[r][c];
+        ctx.fillRect(c * cellWidth, r * cellHeight, cellWidth, cellHeight);
       }
     }
-
-    stateSequence = data.stateSequence;
-    printStateSequence = stateSequence;
-    console.log('Full State Loaded. Current State Sequence:', stateSequence);
-  } catch (err) {
-    console.error('Error fetching the canvas state:', err);
   }
-  drawTimeAndDate(ctx, canvas);
 }
 
-// Fetch and apply all updates since the last known state sequence
-async function fetchUpdates() {
+function updatePixel(x, y, color) {
+  if (x >= 0 && x < gridSize && y >= 0 && y < gridSize) {
+    canvasState[x][y] = color;
+    // Draw immediately
+    ctx.fillStyle = color;
+    // Note: x is row (or col?), y is col (or row?)
+    // In server.js: canvasState[position.row][position.col] = color
+    // In data: { x: 42, y: 42 ... } 
+    // Usually x is column, y is row in cartesian, but let's assume standard image coordinates:
+    // x = horizontal (col), y = vertical (row).
+    // The previous implementation had: canvasState[position.row][position.col]
+    // And input data was mapped: row: x, col: y.
+    // So x -> row, y -> col? That seems inverted for 'x,y' naming but let's match previous behavior if possible.
+    // Previous: position: { row: x, col: y }
+    // So input x is ROW, input y is COL.
+    
+    ctx.fillRect(y * cellWidth, x * cellHeight, cellWidth, cellHeight);
+  }
+}
+
+async function fetchPlacements() {
   try {
-    const response = await fetch(`http://localhost:3000/canvas-update?stateIndex=${stateSequence}`);
+    const response = await fetch('/api/placements');
+    if (!response.ok) throw new Error('Network response was not ok');
     const data = await response.json();
-
-    // // Log the response for debugging
-    // console.log('Fetched updates:', data);
-
-    // Ensure that the updates array exists before looping
-    if (!data.updates || data.updates.length === 0) {
-      // console.log('No updates to process.'); // No updates from server
-      return; // No updates available, so we exit the function
+    
+    // Process chunk
+    if (Array.isArray(data) && data.length > 0) {
+      data.forEach(item => {
+        // Data format: { pixel_color, x, y, timestamp }
+        // Mapping x to row, y to col based on previous server.js logic
+        updatePixel(item.x, item.y, item.pixel_color);
+      });
     }
-
-    // Apply individual updates (safely handled)
-    data.updates.forEach(update => {
-      // Log each update to verify the content
-      // console.log(`Applying update for row: ${update.row}, col: ${update.col}, color: ${update.color}`);
-
-      // Ensure the update has valid row, col, and color
-      if (update.row != null && update.col != null && update.color) {
-        // Paint the subdivision on the canvas
-        paintSubdivision(update.row, update.col, update.color);
-
-        // Update the gridData to reflect the new state
-        if (gridData && gridData.canvasState) {
-          gridData.canvasState[update.col][update.row] = update.color;
-          // console.log(`Updated state for row ${update.row}, col ${update.col}`);
-        }
-      } else {
-        console.warn(`Invalid update data:`, update); // Warn if the data is invalid
-      }
-    });
-
-    // Log the previous and new state sequences
-    // console.log(`Previous state sequence: ${stateSequence}`);
-    stateSequence = data.stateSequence; // Update the sequence number
-    timestamp = data.timestamp;
-    // console.log(`Updated state sequence: ${stateSequence}`);
-  } catch (err) {
-    console.error('Error fetching updates:', err);
+  } catch (error) {
+    console.error('Error fetching placements:', error);
   }
-  drawTimeAndDate(ctx, canvas);
+  
+  // Schedule next poll
+  setTimeout(fetchPlacements, 100); // 100ms delay between fetches
 }
 
-// Initialize the canvas and paint it on first load
-resizeCanvas();
-window.addEventListener('load', paintFullCanvas);
-
-// Fetch updates from the server every 5 seconds (or as needed)
-setInterval(fetchUpdates, 5000);
-
-// Resize the canvas when the window is resized
+// Initial setup
 window.addEventListener('resize', resizeCanvas);
+resizeCanvas(); // Initial draw
+fetchPlacements(); // Start polling

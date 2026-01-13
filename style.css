@@ -1,27 +1,12 @@
-/* Style for the entire page */
-body,
-html {
-  margin: 0;
-  padding: 0;
-  height: 100%;
-  overflow: hidden;
-  /* Hide scrollbars */
+body, html {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background-color: #f0f0f0;
 }
 
-/* Make the canvas fill the entire screen */
 canvas {
-  display: block;
-  /* Prevent scrollbars */
-  width: 100vw;
-  /* Full viewport width */
-  height: 100vh;
-  /* Full viewport height */
-}
-
-#timeDisplay {
-  font-size: 36px;
-  font-weight: bold;
-  margin-top: 20px;
-  color: rgb(211, 12, 12);
-  /* You can change this color to whatever you prefer */
+    display: block;
 }
