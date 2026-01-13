@@ -45,37 +45,6 @@ function paintSubdivision(row, col, color) {
 
 // Function to draw the current local time and date in the bottom-right corner
 function drawTimeAndDate(ctx, canvas) {
-  const now = new Date(); // Local date and time
-  const hours = String(now.getHours()).padStart(2, '0');
-  const minutes = String(now.getMinutes()).padStart(2, '0');
-  const seconds = String(now.getSeconds()).padStart(2, '0');
-  const day = String(now.getDate()).padStart(2, '0');
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  const year = now.getFullYear();
-  const customDate = `${year}${month}${day}`; // Custom date format: YYYYMMDD
-  const timeString = `${hours}${minutes}${seconds}`; // Time in HHMMSS
-  const dateTimeString = `${customDate}${timeString}`; // Date and time in one line
-
-  // Set the style for the time and date text
-  ctx.font = 'bold 36px "Helvetica Neue", Arial, sans-serif';
-  ctx.fillStyle = 'rgba(255, 69, 0, 0.8)'; // Orange text color
-  ctx.textAlign = 'right';
-  ctx.textBaseline = 'bottom';
-
-  // Define relative width and height for the area to clear
-  const clearWidth = 300;  // 25% of the canvas width
-  const clearHeight = 48; // 10% of the canvas height
-
-  // Clear the area where the time and date will be drawn, adjusting to screen size
-  ctx.clearRect(canvas.width - clearWidth, canvas.height - clearHeight, clearWidth, clearHeight);
-
-  // Set the position to draw the text in the bottom-right corner with a small margin
-  const marginX = 250;  // 2% margin from the right
-  const marginY = 48; // 2% margin from the bottom
-
-  // Draw the combined custom date and time in the bottom-right corner
-  ctx.fillText(dateTimeString, canvas.width, canvas.height);
-
   // Set the style for the state sequence (bottom-right corner)
   ctx.font = 'bold 24px "Verdana", Arial, sans-serif';
   ctx.fillStyle = 'rgba(255, 69, 0, 0.8)'; // Orange text color
