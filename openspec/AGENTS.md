@@ -12,7 +12,7 @@ Instructions for AI coding assistants using OpenSpec for spec-driven development
 - Validate: `openspec validate [change-id] --strict` and fix issues
 - Request approval: Do not start implementation until proposal is approved
 
-## Three-Stage Workflow
+## Four-Stage Workflow
 
 ### Stage 1: Creating Changes
 Create proposal when you need to:
@@ -46,6 +46,27 @@ Skip proposal for:
 3. Draft spec deltas using `## ADDED|MODIFIED|REMOVED Requirements` with at least one `#### Scenario:` per requirement.
 4. Run `openspec validate <id> --strict` and resolve any issues before sharing the proposal.
 
+### Stage 1.5: Questions & Refinement (Optional)
+
+Use this stage to reduce ambiguity before writing normative SHALL requirements.
+
+Use when:
+- The request is underspecified
+- Multiple interpretations materially change behavior or architecture
+- Trade-offs must be decided before writing SHALL statements
+
+Rules:
+- Ask max 3–5 questions
+- Questions must be decision-driving (they affect requirements or scenarios)
+- No implementation or tooling questions
+- Single pass: unanswered questions become explicit assumptions
+
+Artifact:
+- `openspec/changes/<change-id>/questions.md` (optional)
+- If present, all questions must be resolved or assumptions recorded
+- Decisions must be reflected in `proposal.md` and in spec scenarios
+- `questions.md` must not survive past proposal approval (delete it once approved)
+
 ### Stage 2: Implementing Changes
 Track these steps as TODOs and complete them one by one.
 1. **Read proposal.md** - Understand what's being built
@@ -55,6 +76,31 @@ Track these steps as TODOs and complete them one by one.
 5. **Confirm completion** - Ensure every item in `tasks.md` is finished before updating statuses
 6. **Update checklist** - After all work is done, set every task to `- [x]` so the list reflects reality
 7. **Approval gate** - Do not start implementation until the proposal is reviewed and approved
+
+### Stage 4: Outcome Validation & Iteration
+
+After partial or full implementation, validate the change against the intended outcome.
+
+Triggers:
+- Scenarios pass but the real-world outcome is unsatisfactory
+- An assumption in the proposal is invalidated during implementation
+- Performance, UX, or operational constraints contradict intended behavior
+- Stakeholder feedback materially changes success criteria
+
+Rules:
+- Do not compensate via ad-hoc code-only fixes or by quietly expanding tasks
+- Any deviation from approved intent requires proposal and spec delta revision
+- Iteration happens within the same change-id (do not create a new change)
+
+Iteration loop:
+1. Pause implementation
+2. Amend `proposal.md`:
+   - Update Why (which assumption failed)
+   - Update What Changes
+   - Append an entry under Iteration Log
+3. Update spec deltas (prefer `## MODIFIED Requirements`)
+4. Re-run `openspec validate <change-id> --strict`
+5. Re-request approval before resuming implementation
 
 ### Stage 3: Archiving Changes
 After deployment, create separate PR to:

@@ -1,7 +1,6 @@
 const express = require('express');
 const cors = require('cors');
 const path = require('path');
-const fs = require('fs');
 const DataPipeline = require('./dataPipeline');
 
 const app = express();
@@ -23,62 +22,16 @@ const dataPipeline = new DataPipeline(path.join(__dirname, 'data'));
 
 let recentUpdates = [];
 const MAX_RECENT_UPDATES = 5000;
-const STATE_FILE = path.join(__dirname, 'server_state.json');
-
 let virtualTime = null; 
-
-function saveState() {
-    const state = {
-        virtualTime,
-        pipelineState: dataPipeline.getState()
-    };
-    try {
-        fs.writeFileSync(STATE_FILE, JSON.stringify(state));
-        // console.log('State saved'); // Too noisy
-    } catch (e) {
-        console.error('Failed to save state:', e);
-    }
-}
-
-function loadState() {
-    try {
-        if (fs.existsSync(STATE_FILE)) {
-            const data = fs.readFileSync(STATE_FILE, 'utf8');
-            const state = JSON.parse(data);
-            if (state.virtualTime && state.pipelineState) {
-                virtualTime = state.virtualTime;
-                dataPipeline.setState(state.pipelineState);
-                console.log('State loaded. Resuming from virtual time:', virtualTime);
-                return true;
-            }
-        }
-    } catch (e) {
-        console.error('Failed to load state:', e);
-    }
-    return false;
-}
-
-// Save on exit
-process.on('SIGINT', () => {
-    console.log('Saving state and exiting...');
-    saveState();
-    process.exit();
-});
-
-// Auto-save
-setInterval(saveState, 5000);
 
 async function startServerLoop() {
     await dataPipeline.initialize();
     
-    // Attempt to load state
-    if (!loadState()) {
-        // Set virtual start time from first data point if no state
-        const firstTimestamp = dataPipeline.getCurrentTimestamp();
-        virtualTime = firstTimestamp ? firstTimestamp * 1000 : Date.now();
-        // rplace data timestamp check
-        if (firstTimestamp < 2000000000) virtualTime = firstTimestamp * 1000;
-    }
+    // Always start from beginning (Volatile State)
+    const firstTimestamp = dataPipeline.getCurrentTimestamp();
+    virtualTime = firstTimestamp ? firstTimestamp * 1000 : Date.now();
+    // rplace data timestamp check
+    if (firstTimestamp < 2000000000) virtualTime = firstTimestamp * 1000;
 
     setInterval(async () => {
         // Advance time
@@ -208,6 +161,18 @@ app.get('/api/updates', (req, res) => {
         if (since > virtualTime + 10000) {
              res.json(recentUpdates);
              return;
+        }
+
+        // Synchronization Guardrail: Drift Detection
+        // If the client is asking for updates older than what we have in the buffer,
+        // it means they missed data that has fallen off the edge.
+        // We must force them to reload.
+        if (recentUpdates.length >= MAX_RECENT_UPDATES) {
+             const oldestAvailable = recentUpdates[0].timestamp * 1000;
+             if (since < oldestAvailable) {
+                 res.json({ reset: true, reason: 'client_too_far_behind' });
+                 return;
+             }
         }
 
         const filtered = recentUpdates.filter(u => (u.timestamp * 1000) > since);

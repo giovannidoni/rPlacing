@@ -151,6 +151,13 @@ async function fetchUpdates() {
     if (!response.ok) throw new Error('Network response was not ok');
     const data = await response.json();
     
+    // Handle Synchronization Reset
+    if (data.reset) {
+        console.warn('Server signaled reset due to synchronization drift. Reloading state...');
+        await loadInitialState();
+        return;
+    }
+
     if (Array.isArray(data) && data.length > 0) {
       let maxTime = lastReceivedTimestamp;
       

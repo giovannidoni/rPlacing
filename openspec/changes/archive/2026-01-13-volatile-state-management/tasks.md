@@ -1,0 +1,4 @@
+- [x] **Backend: Deprecate Persistence**: Remove `fs`-based state saving and loading from `server.js`.
+- [x] **Backend: Volatile Init**: Verify server initializes `virtualTime` from the data start (or 0) on every launch.
+- [x] **Backend: Async Snapshot**: Confirm `globalGrid` updates occur asynchronously via the event loop (setInterval) as requested.
+- [x] **Verification**: Restart server and confirm simulation resets to start (timestamp 0 or initial).
