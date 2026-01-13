@@ -77,3 +77,16 @@ html-report/
 .DS_Store
 Thumbs.db
 data/*
+!data/.gitkeep
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+venv/
+.venv/
+env/
+.env
+
+# Jupyter Notebook
+.ipynb_checkpoints/
