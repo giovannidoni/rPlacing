@@ -4,20 +4,12 @@
 TBD - created by archiving change setup-initial-project. Update Purpose after archive.
 ## Requirements
 ### Requirement: Render Canvas Grid
-The frontend MUST render a grid that represents the r/place canvas, optimizing for mobile viewing and visual clarity.
+The frontend MUST render the grid as received, without applying additional coordinate rotation transforms.
 
 #### Scenario: `initial-load`
 - **Given** the `index.html` page is loaded
 - **When** the page finishes loading
-- **Then** a grid of pixels should be visible on the screen.
-- **And** the grid MUST be rotated 90 degrees clockwise.
-- **And** the grid MUST fill the available screen space.
-
-#### Scenario: `pixel-rendering`
-- **Given** a canvas with placement data
-- **When** the pixels are rendered
-- **Then** each pixel MUST be displayed as a perfect rectangle.
-- **And** the internal resolution should match the display resolution to avoid blurring.
+- **Then** the grid should be rendered directly from the API data, which is already rotated.
 
 ### Requirement: Display Placements
 The frontend MUST fetch data from the backend and display the placements on the canvas.

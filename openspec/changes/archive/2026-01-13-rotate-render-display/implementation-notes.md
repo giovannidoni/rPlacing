@@ -2,7 +2,7 @@
 
 ## Files Changed
 -   `script.js`:
-    -   Implemented rotation logic (-90 degrees).
+    -   Implemented rotation logic (90 degrees).
     -   Reset transform on every draw to prevent overlapping display bugs.
     -   Added zoom/pan logic (partial).
     -   Fetch initial state and poll for updates.
@@ -19,7 +19,7 @@
     -   Added `initialize()` and timestamp support.
 
 ## Behavior Changes
--   **Display**: Canvas now rotated -90 degrees to fit mobile portrait screens better.
+-   **Display**: Canvas now rotated 90 degrees to fit mobile portrait screens better.
 -   **Rendering**: Pixels are perfect squares.
 -   **Startup**: Canvas loads immediately with server state.
 -   **Time**: Simulation runs at 60x speed by default (configurable).

@@ -100,8 +100,8 @@ function updatePixel(x, y, color) {
     const cx = canvas.width / 2;
     const cy = canvas.height / 2;
     ctx.translate(cx, cy);
-    // Rotate -90 degrees (CCW)
-    // ctx.rotate(-90 * Math.PI / 180);
+    // Rotate 90 degrees (CCW)
+    ctx.rotate(90 * Math.PI / 180);
     ctx.scale(scale, scale);
     ctx.translate(-gridSize / 2, -gridSize / 2);
     
@@ -130,21 +130,38 @@ async function loadInitialState() {
             }
             drawFull();
         }
+        if (data.timestamp) {
+            lastReceivedTimestamp = data.timestamp;
+            console.log("Initial state loaded at timestamp:", lastReceivedTimestamp);
+        }
     } catch (e) {
         console.error("Error loading initial state", e);
     }
 }
 
+let lastReceivedTimestamp = 0;
+
 async function fetchUpdates() {
   try {
-    const response = await fetch('/api/updates');
+    const url = lastReceivedTimestamp > 0 
+        ? `/api/updates?since=${lastReceivedTimestamp}` 
+        : '/api/updates';
+        
+    const response = await fetch(url);
     if (!response.ok) throw new Error('Network response was not ok');
     const data = await response.json();
     
     if (Array.isArray(data) && data.length > 0) {
+      let maxTime = lastReceivedTimestamp;
+      
       data.forEach(item => {
         updatePixel(item.x, item.y, item.pixel_color);
+        // Track max timestamp (in ms)
+        const itemTime = item.timestamp * 1000;
+        if (itemTime > maxTime) maxTime = itemTime;
       });
+      
+      lastReceivedTimestamp = maxTime;
     }
   } catch (error) {
     console.error('Error fetching updates:', error);

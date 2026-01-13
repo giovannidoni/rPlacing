@@ -74,6 +74,23 @@ class DataPipeline {
     this.currentDataIndex += chunkSize;
     return chunk;
   }
+
+  getState() {
+      return {
+          currentFileIndex: this.currentFileIndex,
+          currentDataIndex: this.currentDataIndex
+      };
+  }
+
+  setState(state) {
+      if (state) {
+          this.currentFileIndex = state.currentFileIndex || 0;
+          this.currentDataIndex = state.currentDataIndex || 0;
+          this.currentData = null; // Forces reload on next getNextChunk
+          this.loading = false;
+          console.log(`Restored DataPipeline state: File ${this.currentFileIndex}, Index ${this.currentDataIndex}`);
+      }
+  }
 }
 
 module.exports = DataPipeline;

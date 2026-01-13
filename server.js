@@ -1,6 +1,7 @@
 const express = require('express');
 const cors = require('cors');
 const path = require('path');
+const fs = require('fs');
 const DataPipeline = require('./dataPipeline');
 
 const app = express();
@@ -22,17 +23,62 @@ const dataPipeline = new DataPipeline(path.join(__dirname, 'data'));
 
 let recentUpdates = [];
 const MAX_RECENT_UPDATES = 5000;
+const STATE_FILE = path.join(__dirname, 'server_state.json');
 
 let virtualTime = null; 
+
+function saveState() {
+    const state = {
+        virtualTime,
+        pipelineState: dataPipeline.getState()
+    };
+    try {
+        fs.writeFileSync(STATE_FILE, JSON.stringify(state));
+        // console.log('State saved'); // Too noisy
+    } catch (e) {
+        console.error('Failed to save state:', e);
+    }
+}
+
+function loadState() {
+    try {
+        if (fs.existsSync(STATE_FILE)) {
+            const data = fs.readFileSync(STATE_FILE, 'utf8');
+            const state = JSON.parse(data);
+            if (state.virtualTime && state.pipelineState) {
+                virtualTime = state.virtualTime;
+                dataPipeline.setState(state.pipelineState);
+                console.log('State loaded. Resuming from virtual time:', virtualTime);
+                return true;
+            }
+        }
+    } catch (e) {
+        console.error('Failed to load state:', e);
+    }
+    return false;
+}
+
+// Save on exit
+process.on('SIGINT', () => {
+    console.log('Saving state and exiting...');
+    saveState();
+    process.exit();
+});
+
+// Auto-save
+setInterval(saveState, 5000);
 
 async function startServerLoop() {
     await dataPipeline.initialize();
     
-    // Set virtual start time from first data point
-    const firstTimestamp = dataPipeline.getCurrentTimestamp();
-    virtualTime = firstTimestamp ? firstTimestamp * 1000 : Date.now();
-    // rplace data timestamp check
-    if (firstTimestamp < 2000000000) virtualTime = firstTimestamp * 1000;
+    // Attempt to load state
+    if (!loadState()) {
+        // Set virtual start time from first data point if no state
+        const firstTimestamp = dataPipeline.getCurrentTimestamp();
+        virtualTime = firstTimestamp ? firstTimestamp * 1000 : Date.now();
+        // rplace data timestamp check
+        if (firstTimestamp < 2000000000) virtualTime = firstTimestamp * 1000;
+    }
 
     setInterval(async () => {
         // Advance time
@@ -51,6 +97,27 @@ async function startServerLoop() {
             const relevantItems = [];
             for (const item of chunk) {
                 const itemTime = item.timestamp * 1000;
+                
+                // LOOP DETECTION
+                // If itemTime is significantly older than virtualTime (e.g. > 1 minute behind), implies loop
+                // But data isn't perfectly sorted? It IS sorted by files.
+                // Assuming loop if time drops backward.
+                if (virtualTime - itemTime > 60000) { // 1 minute buffer
+                     console.log('Loop detected! Resetting simulation state.');
+                     virtualTime = itemTime;
+                     // Clear state for clean loop
+                     recentUpdates = [];
+                     // Optional: Clear grid if you want a blank slate
+                     // globalGrid.forEach(row => row.fill('#FFFFFF')); 
+                     // For r/place, let's just keep overwritten pixels or clear?
+                     // User's issue "state not evolving smoothly" -> maybe old pixels stuck?
+                     // Let's clear to be safe and perfectly synced.
+                     for(let r=0; r<gridSize; r++) globalGrid[r].fill('#FFFFFF');
+                     
+                     // Reset nextVirtualTime to avoid catching up
+                     // We break efficiently to restart loop with new virtualTime
+                     break; 
+                }
                 
                 // Keep if <= nextVirtualTime
                 // In reality, we just consume sequentially.
@@ -73,18 +140,31 @@ async function startServerLoop() {
         virtualTime = nextVirtualTime;
 
         // Apply to Global Grid
+        const transformedBatch = [];
+        
         batch.forEach(item => {
             if (item.x >= 0 && item.x < gridSize && item.y >= 0 && item.y < gridSize) {
-                // Per valid spec: row is Y, col is X.
-                // data item: {pixel_color, x, y}
-                // We use item.y as ROW, item.x as COL to match script.js
-                globalGrid[item.y][item.x] = item.pixel_color;
+                // Coordinate Transform: 90 degrees (CCW)
+                // (x, y) -> (y, 999 - x)
+                const transformedX = item.y;
+                const transformedY = (gridSize - 1) - item.x;
+                
+                // Store in global grid
+                globalGrid[transformedY][transformedX] = item.pixel_color;
+                
+                // Push transformed item to updates
+                // Clone item to avoid mutating original batch if used elsewhere (it's not)
+                transformedBatch.push({
+                    ...item,
+                    x: transformedX,
+                    y: transformedY
+                });
             }
         });
 
         // Add to recent updates
-        if (batch.length > 0) {
-            recentUpdates.push(...batch);
+        if (transformedBatch.length > 0) {
+            recentUpdates.push(...transformedBatch);
             if (recentUpdates.length > MAX_RECENT_UPDATES) {
                 recentUpdates = recentUpdates.slice(recentUpdates.length - MAX_RECENT_UPDATES);
             }
@@ -104,8 +184,37 @@ app.get('/api/initial-state', (req, res) => {
 });
 
 // API: Get recent updates
+// Supports ?since=<timestamp> to get updates after that time
 app.get('/api/updates', (req, res) => {
-    res.json(recentUpdates);
+    const since = req.query.since ? parseInt(req.query.since) : null;
+    
+    if (since !== null && !isNaN(since)) {
+        // Filter updates newer than 'since'
+        // Also handling the case where 'since' is from a previous loop (very large) 
+        // and current updates are small. In that case, we return everything (or everything > 0).
+        
+        // If since > virtualTime (future/old loop), just return all?
+        // Or if we have a robust ID system? We don't. We use timestamps.
+        
+        // Simple logic: return updates where timestamp > since.
+        // If 'since' is from old loop (e.g. year 2023) and we are back to 2022, 
+        // nothing will match. 
+        // Client sees empty updates. 
+        // Client should detect this? 
+        
+        // Better: client tracks if it gets nothing for a while?
+        
+        // Let's refine: If 'since' > virtualTime + buffer, assume synchronization lost => send everything.
+        if (since > virtualTime + 10000) {
+             res.json(recentUpdates);
+             return;
+        }
+
+        const filtered = recentUpdates.filter(u => (u.timestamp * 1000) > since);
+        res.json(filtered);
+    } else {
+        res.json(recentUpdates);
+    }
 });
 
 // Config Endpoint

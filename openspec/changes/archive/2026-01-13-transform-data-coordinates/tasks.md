@@ -1,0 +1,7 @@
+- [x] **Backend: Transform**: Implement coordinate transformation logic in `server.js` loop (apply 90 degree rotation to x,y before updating grid).
+- [x] **Frontend: Cleanup**: Remove `ctx.rotate` and coordinate transform logic from `script.js`.
+- [x] **Verification**: Verify the display looks correct (landscape in portrait) and that the rotation of the state and the runtime update correspond.
+- [x] **Backend: Persistence**: Implement server state persistence to resume simulation on restart.
+- [x] **Backend: Sync**: Improve client-server synchronization with differential updates (`?since=`).
+- [x] **Backend: Loop**: Robust loop handling to prevent state inconsistencies.
+- [x] **Frontend: Sync**: Update client to track timestamps and request differential updates.
