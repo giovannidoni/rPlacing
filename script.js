@@ -1,82 +1,163 @@
 const canvas = document.getElementById('colorCanvas');
-const ctx = canvas.getContext('2d');
+const ctx = canvas.getContext('2d', { alpha: false });
 const gridSize = 1000;
-let cellWidth, cellHeight;
+let scale = 1;
+let userZoom = 1.0;
 
-// Initialize canvas state (1000x1000)
+// Initialize canvas state
 const canvasState = new Array(gridSize).fill(0).map(() => new Array(gridSize).fill('#FFFFFF'));
 
-function resizeCanvas() {
-  canvas.width = window.innerWidth;
-  canvas.height = window.innerHeight;
-  cellWidth = canvas.width / gridSize;
-  cellHeight = canvas.height / gridSize;
-  drawCanvas();
-}
+function drawFull() {
+  // Clear with black
+  ctx.setTransform(1, 0, 0, 1, 0, 0); // Identity
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  
+  // Apply rotation matrix
+  // Apply rotation matrix
+  const cx = canvas.width / 2;
+  const cy = canvas.height / 2;
+  
+  ctx.translate(cx, cy);
+  // Rotate 90 degrees clockwise (PI/2)
+  // If the user says it's not correct, maybe they meant the CONTENT needs to look upright but the SCREEN is transverse?
+  // Or maybe coordinates are flipped visually.
+  // The requirement was "rotated 90 degrees clockwise".
+  // Standard math rotation is Counter Clockwise.
+  // ctx.rotate takes radians. 
+  // 90 deg = PI/2.
+  // If we want CW, that's positive in canvas Y-down coordinates.
+  
+  // Let's try to ensure aspect ratio fits rotated.
+  // If rotated 90 deg, the Grid Width aligns with Screen Height.
+  // Grid Height aligns with Screen Width.
+  
+  ctx.rotate(90 * Math.PI / 180);
+  ctx.scale(scale, scale);
+  // Move to top-left of grid
+  ctx.translate(-gridSize / 2, -gridSize / 2);
 
-function drawCanvas() {
-  // Clear canvas
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  
-  // Optimization: Only draw visible pixels? 
-  // For now, draw all. Note: Drawing 1M rects every frame is slow.
-  // We should only draw updates or draw onto an offscreen canvas.
-  // But given standard canvas performance, let's just draw what we have when resized.
-  // Actually, we should only draw invalidations.
-  
+  // Draw pixels
   for (let r = 0; r < gridSize; r++) {
     for (let c = 0; c < gridSize; c++) {
       if (canvasState[r][c] !== '#FFFFFF') {
         ctx.fillStyle = canvasState[r][c];
-        ctx.fillRect(c * cellWidth, r * cellHeight, cellWidth, cellHeight);
+        // integer coordinates for crispness
+        ctx.fillRect(Math.floor(c), Math.floor(r), 1, 1);
       }
     }
   }
+  
+  // Clean up: Reset transform
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
 }
+
+function updateLayout() {
+   const screenWidth = window.innerWidth;
+   const screenHeight = window.innerHeight;
+   canvas.width = screenWidth;
+   canvas.height = screenHeight;
+   ctx.imageSmoothingEnabled = false;
+   
+   // Rotation logic: 
+   // Grid 1000x1000 square.
+   // Rotated: fits based on min dimension.
+   // Since grid is square, orientation doesn't matter for scale calculation IF screens are rectangular?
+   // Actually, if screen is 1920x1080.
+   // Scale = min(1920/1000, 1080/1000) = 1.08.
+   // If rotated, it takes 1000x1000 space? Yes.
+   // BUT if grid was non-square (which it's not), it would matter.
+   // Since 1000x1000 is square, rotated is also square.
+   // So fitting logic is just min(w/g, h/g).
+   
+   const fitScale = Math.min(screenWidth / gridSize, screenHeight / gridSize);
+   scale = fitScale * userZoom;
+   
+   drawFull();
+}
+
+document.getElementById('zoomIn').addEventListener('click', () => {
+    userZoom *= 1.2;
+    updateLayout();
+});
+
+document.getElementById('zoomOut').addEventListener('click', () => {
+    userZoom /= 1.2;
+    updateLayout();
+});
 
 function updatePixel(x, y, color) {
   if (x >= 0 && x < gridSize && y >= 0 && y < gridSize) {
-    canvasState[x][y] = color;
-    // Draw immediately
-    ctx.fillStyle = color;
-    // Note: x is row (or col?), y is col (or row?)
-    // In server.js: canvasState[position.row][position.col] = color
-    // In data: { x: 42, y: 42 ... } 
-    // Usually x is column, y is row in cartesian, but let's assume standard image coordinates:
-    // x = horizontal (col), y = vertical (row).
-    // The previous implementation had: canvasState[position.row][position.col]
-    // And input data was mapped: row: x, col: y.
-    // So x -> row, y -> col? That seems inverted for 'x,y' naming but let's match previous behavior if possible.
-    // Previous: position: { row: x, col: y }
-    // So input x is ROW, input y is COL.
+    // Store in row-major format: [y][x]
+    canvasState[y][x] = color;
     
-    ctx.fillRect(y * cellWidth, x * cellHeight, cellWidth, cellHeight);
+    ctx.save();
+    
+    // START FROM IDENTITY - Fix double transform
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    
+    // Re-apply full transform
+    const cx = canvas.width / 2;
+    const cy = canvas.height / 2;
+    ctx.translate(cx, cy);
+    // Rotate -90 degrees (CCW)
+    // ctx.rotate(-90 * Math.PI / 180);
+    ctx.scale(scale, scale);
+    ctx.translate(-gridSize / 2, -gridSize / 2);
+    
+    ctx.fillStyle = color;
+    // Draw at (x, y). Note: drawFull uses r(y), c(x) -> fillRect(c, r) = fillRect(x, y)
+    // So fillRect(x, y) is correct.
+    ctx.fillRect(Math.floor(x), Math.floor(y), 1, 1);
+    
+    ctx.restore();
   }
 }
 
-async function fetchPlacements() {
+
+async function loadInitialState() {
+    try {
+        const response = await fetch('/api/initial-state');
+        if (!response.ok) throw new Error('Failed to load initial state');
+        const data = await response.json();
+        
+        // data.grid is 1000x1000 array of colors
+        if (data.grid) {
+            for(let y=0; y<gridSize; y++) {
+                for(let x=0; x<gridSize; x++) {
+                    canvasState[y][x] = data.grid[y][x];
+                }
+            }
+            drawFull();
+        }
+    } catch (e) {
+        console.error("Error loading initial state", e);
+    }
+}
+
+async function fetchUpdates() {
   try {
-    const response = await fetch('/api/placements');
+    const response = await fetch('/api/updates');
     if (!response.ok) throw new Error('Network response was not ok');
     const data = await response.json();
     
-    // Process chunk
     if (Array.isArray(data) && data.length > 0) {
       data.forEach(item => {
-        // Data format: { pixel_color, x, y, timestamp }
-        // Mapping x to row, y to col based on previous server.js logic
         updatePixel(item.x, item.y, item.pixel_color);
       });
     }
   } catch (error) {
-    console.error('Error fetching placements:', error);
+    console.error('Error fetching updates:', error);
   }
   
-  // Schedule next poll
-  setTimeout(fetchPlacements, 100); // 100ms delay between fetches
+  setTimeout(fetchUpdates, 200);
 }
 
 // Initial setup
-window.addEventListener('resize', resizeCanvas);
-resizeCanvas(); // Initial draw
-fetchPlacements(); // Start polling
+window.addEventListener('resize', updateLayout);
+updateLayout();
+
+// Start
+loadInitialState().then(() => {
+    fetchUpdates();
+});

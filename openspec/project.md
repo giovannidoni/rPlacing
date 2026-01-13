@@ -36,3 +36,15 @@ Do not event open the files during development, are too big. If you wanna inspec
 
 ## External Dependencies
 [Document key external services, APIs, or systems]
+
+## Change protocol (OpenSpec)
+
+For every OpenSpec change:
+
+- After any code edits, update the change’s `implementation-notes.md` with:
+  - files changed
+  - behaviour changes (inputs/outputs)
+  - tests added/updated
+  - follow-ups / debt
+
+  If `openspec/changes/<change-id>/implementation-notes.md` does not exist, create it.

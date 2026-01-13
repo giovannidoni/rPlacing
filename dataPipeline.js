@@ -50,6 +50,20 @@ class DataPipeline {
     }
   }
 
+  async initialize() {
+     // Ensure first file is loaded
+     if (!this.currentData) {
+         await this._loadNextFile();
+     }
+  }
+
+  getCurrentTimestamp() {
+      if (this.currentData && this.currentData[this.currentDataIndex]) {
+          return this.currentData[this.currentDataIndex].timestamp;
+      }
+      return null;
+  }
+
   async getNextChunk(chunkSize = 100) {
     if (!this.currentData || this.currentDataIndex >= this.currentData.length) {
       const success = await this._loadNextFile();
