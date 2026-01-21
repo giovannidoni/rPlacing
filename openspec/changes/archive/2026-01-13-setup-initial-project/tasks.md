@@ -1,0 +1,8 @@
+- [x] **Backend: Static Server**: Implement a basic Node.js server to serve the static frontend files (`index.html`, `style.css`, `script.js`).
+- [x] **Data Pipeline: File Reading**: Create a module to read placement data from large JSON files in a memory-efficient way, respecting the "at most 2 files in memory" constraint.
+- [x] **Backend: Data Endpoint**: Add an API endpoint to the server that provides the placement data to the frontend, using the data pipeline module.
+- [x] **Frontend: Basic Canvas**: Create the initial HTML and CSS for the canvas grid.
+- [x] **Frontend: Fetch and Render**: Implement the JavaScript logic to fetch data from the backend endpoint and render the initial state of the canvas.
+- [x] **Frontend: Live Updates**: Implement the logic to continuously poll the backend for new data and update the canvas, looping when the data is exhausted.
+- [x] **Project: Configuration**: Add `prettier` and `eslint` configurations to enforce code style.
+- [x] **Docs: README**: Update `README.md` with instructions on how to run the project.

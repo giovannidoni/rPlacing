@@ -1,0 +1,8 @@
+- [x] **Frontend: Layout**: Update CSS/JS to ensure full-screen canvas without scrollbars and proper scaling.
+- [x] **Frontend: Rotation**: Implement coordinate transformation in `script.js` to rotate the grid 90 degrees clockwise.
+- [x] **Frontend: Rendering**: Optimize canvas context for crisp pixel rendering (disable anti-aliasing if needed, use integer coordinates).
+- [x] **Frontend: Zoom UI**: Add a navigation bar with zoom in/out controls.
+- [x] **Frontend: Aspect Ratio**: Ensure pixels remain perfect squares and the grid maintains aspect ratio while filling the screen.
+- [x] **Backend: Caching**: Implement a server-side cache that maintains the latest canvas state, shared across all users.
+- [x] **Backend: Time Warping**: Implement configurable time warping to control the speed of historical playback.
+- [x] **Frontend: Synchronization**: Ensure the client always displays the latest available status from the server cache on load.

@@ -1,159 +1,203 @@
 const express = require('express');
 const cors = require('cors');
-const fs = require('fs'); // Import the file system module
-const path = require('path'); // Import path module for working with file paths
+const path = require('path');
+const DataPipeline = require('./dataPipeline');
 
 const app = express();
 const PORT = 3000;
-let EPOCH = 0;
 
+app.use(cors());
+app.use(express.static(path.join(__dirname)));
 
-app.use(cors()); // Enable CORS
+// Configuration
+const CONFIG = {
+    timeWarpFactor: 100, 
+    updateIntervalMs: 100,
+};
 
-const dataPath = path.join(__dirname, 'data/rplace_2022_0.json'); // This constructs the path to initialState.json in the repo
-
-// Create a 2000x2000 grid filled with initial colors (white)
+// Global State
 const gridSize = 1000;
-let canvasState = Array(gridSize).fill().map(() => Array(gridSize).fill('#FFFFFF'));
+const globalGrid = new Array(gridSize).fill(0).map(() => new Array(gridSize).fill('#FFFFFF'));
+const dataPipeline = new DataPipeline(path.join(__dirname, 'data'));
 
-// Initialize the state sequence (starts at 0)
-let stateSequence = 0; // This is a global variable
+let recentUpdates = [];
+const MAX_RECENT_UPDATES = 5000;
+let virtualTime = null; 
 
-// Maximum number of updates to store
-const MAX_UPDATES = 100; // Maximum number of updates to keep track of
+async function startServerLoop() {
+    await dataPipeline.initialize();
+    
+    // Always start from beginning (Volatile State)
+    const firstTimestamp = dataPipeline.getCurrentTimestamp();
+    virtualTime = firstTimestamp ? firstTimestamp * 1000 : Date.now();
+    // rplace data timestamp check
+    if (firstTimestamp < 2000000000) virtualTime = firstTimestamp * 1000;
 
-// Array to keep track of the last `N` updates
-let updates = [];
+    setInterval(async () => {
+        // Advance time
+        const dt = CONFIG.updateIntervalMs * CONFIG.timeWarpFactor;
+        const nextVirtualTime = virtualTime + dt;
+        
+        let batch = [];
+        let currentDataTime = virtualTime;
+        
+        // Fetch chunks until we catch up to virtual time
+        let loops = 0;
+        while (loops < 50) {
+            const chunk = await dataPipeline.getNextChunk(1000);
+            if (chunk.length === 0) break;
+            
+            const relevantItems = [];
+            for (const item of chunk) {
+                const itemTime = item.timestamp * 1000;
+                
+                // LOOP DETECTION
+                // If itemTime is significantly older than virtualTime (e.g. > 1 minute behind), implies loop
+                // But data isn't perfectly sorted? It IS sorted by files.
+                // Assuming loop if time drops backward.
+                if (virtualTime - itemTime > 60000) { // 1 minute buffer
+                     console.log('Loop detected! Resetting simulation state.');
+                     virtualTime = itemTime;
+                     // Clear state for clean loop
+                     recentUpdates = [];
+                     // Optional: Clear grid if you want a blank slate
+                     // globalGrid.forEach(row => row.fill('#FFFFFF')); 
+                     // For r/place, let's just keep overwritten pixels or clear?
+                     // User's issue "state not evolving smoothly" -> maybe old pixels stuck?
+                     // Let's clear to be safe and perfectly synced.
+                     for(let r=0; r<gridSize; r++) globalGrid[r].fill('#FFFFFF');
+                     
+                     // Reset nextVirtualTime to avoid catching up
+                     // We break efficiently to restart loop with new virtualTime
+                     break; 
+                }
+                
+                // Keep if <= nextVirtualTime
+                // In reality, we just consume sequentially.
+                // If it's way ahead, we might want to stop, but dataPipeline is simple stream.
+                // Let's just process.
+                relevantItems.push(item);
+            }
+            
+            batch = batch.concat(relevantItems);
+            
+             if (chunk.length > 0) {
+                 const lastItem = chunk[chunk.length - 1];
+                 currentDataTime = lastItem.timestamp * 1000;
+             }
+             
+             if (currentDataTime > nextVirtualTime) break;
+             loops++;
+        }
+        
+        virtualTime = nextVirtualTime;
 
-let timestamp = 1648818235;
+        // Apply to Global Grid
+        const transformedBatch = [];
+        
+        batch.forEach(item => {
+            if (item.x >= 0 && item.x < gridSize && item.y >= 0 && item.y < gridSize) {
+                // Coordinate Transform: 90 degrees (CCW)
+                // (x, y) -> (y, 999 - x)
+                const transformedX = item.y;
+                const transformedY = (gridSize - 1) - item.x;
+                
+                // Store in global grid
+                globalGrid[transformedY][transformedX] = item.pixel_color;
+                
+                // Push transformed item to updates
+                // Clone item to avoid mutating original batch if used elsewhere (it's not)
+                transformedBatch.push({
+                    ...item,
+                    x: transformedX,
+                    y: transformedY
+                });
+            }
+        });
 
-try {
-  const pixelFile = fs.readFileSync(dataPath, 'utf8'); // Synchronously read the JSON file
-  pixelData = JSON.parse(pixelFile); // Parse the JSON file to a JavaScript object
-  EPOCH = pixelData.length;
-  console.log('Initial state loaded from JSON file.');
-} catch (err) {
-  console.error('Error reading initialState.json:', err);
-  process.exit(1); // Exit the process if there's an error loading the file
+        // Add to recent updates
+        if (transformedBatch.length > 0) {
+            recentUpdates.push(...transformedBatch);
+            if (recentUpdates.length > MAX_RECENT_UPDATES) {
+                recentUpdates = recentUpdates.slice(recentUpdates.length - MAX_RECENT_UPDATES);
+            }
+        }
+        
+    }, CONFIG.updateIntervalMs);
 }
 
-// Function to generate a random color and return it along with a random subdivision's position
-function generateRandomColor() {
-  const randomRow = Math.floor(Math.random() * gridSize);
-  const randomCol = Math.floor(Math.random() * gridSize);
-  const newColor = '#' + Math.floor(Math.random() * 16777215).toString(16).padStart(6, '0');
+startServerLoop();
 
-  return {
-    color: newColor,          // The generated random color
-    position: { row: randomRow, col: randomCol } // The random subdivision's position
-  };
-}
-
-// Function to generate a random color in hex format
-function generateRplaceColor() {
-  const { pixel_color: color, x, y, timestamp } = pixelData[stateSequence];
-  return {
-    color: color,          // The generated random color
-    timestamp: timestamp, // The timestamp
-    position: { row: x, col: y } // The random subdivision's position
-  };
-}
-
-// Function to update one random subdivision in the canvas state
-function updateSubdivision() {
-  if (stateSequence == EPOCH) {
-    stateSequence = 0;
-  }
-  const result = generateRplaceColor(); // Call the updated generateRandomColor function
-  const { color, position, timestamp } = result;
-
-  // Update the color of the random subdivision
-  canvasState[position.row][position.col] = color;
-
-  // Directly increment the global `stateSequence`
-  stateSequence++;  // Global update, no local destructuring
-
-  // Store the update in the updates array
-  const update = {
-    row: position.row,
-    col: position.col,
-    color: color,
-    stateSequence, // Include the updated state sequence (global)
-    timestamp: timestamp,
-    formattedTime: new Date().toLocaleTimeString(),
-    formattedDate: new Date().toLocaleDateString(),
-  };
-
-  // Add the update to the updates array and maintain only the last N updates
-  updates.push(update);
-  if (updates.length > MAX_UPDATES) {
-    updates.shift(); // Remove the oldest update if we exceed the limit
-  }
-
-  // console.log(`Updated subdivision: Row ${position.row}, Col ${position.col}, Color ${color}, Sequence: ${stateSequence}`);
-}
-
-// Function to return the entire canvas state (on initial load or when the client's state is outdated)
-function getFullState() {
-  return {
-    canvasState, // The full canvas state (2D array of colors)
-    stateSequence, // Include the current global state sequence
-    timestamp,
-    formattedTime: new Date().toLocaleTimeString(),
-    formattedDate: new Date().toLocaleDateString(),
-    fullStateReturned: true, // Indicate that the full state was returned
-  };
-}
-
-// Function to return all updates since a given state index
-function getUpdatesSince(stateIndex) {
-  return {
-    updates: updates.filter(update => update.stateSequence > stateIndex),
-    timestamp: updates[updates.length - 1].timestamp,
-    stateSequence, // Always include the current global stateSequence in updates
-    fullStateReturned: false, // Indicate that this is not the full state
-  };
-}
-
-// Start the periodic updates (frequency in milliseconds)
-const updateFrequency = 100; // Update every 5 seconds
-setInterval(() => {
-  // Call the update function that modifies the global stateSequence
-  updateSubdivision();
-}, updateFrequency);
-
-// Endpoint to get the full canvas state (used on the first load or if client's state is outdated)
-app.get('/canvas-state', (req, res) => {
-  res.json(getFullState());
+// API: Get entire current grid state
+app.get('/api/initial-state', (req, res) => {
+    res.json({
+        grid: globalGrid,
+        timestamp: virtualTime
+    });
 });
 
-// Endpoint to get all updates since the provided state index
-app.get('/canvas-update', (req, res) => {
-  const stateIndex = parseInt(req.query.stateIndex, 10); // Get stateIndex from query params
-  if (isNaN(stateIndex)) {
-    return res.status(400).json({ error: 'Invalid or missing stateIndex' });
-  }
+// API: Get recent updates
+// Supports ?since=<timestamp> to get updates after that time
+app.get('/api/updates', (req, res) => {
+    const since = req.query.since ? parseInt(req.query.since) : null;
+    
+    if (since !== null && !isNaN(since)) {
+        // Filter updates newer than 'since'
+        // Also handling the case where 'since' is from a previous loop (very large) 
+        // and current updates are small. In that case, we return everything (or everything > 0).
+        
+        // If since > virtualTime (future/old loop), just return all?
+        // Or if we have a robust ID system? We don't. We use timestamps.
+        
+        // Simple logic: return updates where timestamp > since.
+        // If 'since' is from old loop (e.g. year 2023) and we are back to 2022, 
+        // nothing will match. 
+        // Client sees empty updates. 
+        // Client should detect this? 
+        
+        // Better: client tracks if it gets nothing for a while?
+        
+        // Let's refine: If 'since' > virtualTime + buffer, assume synchronization lost => send everything.
+        if (since > virtualTime + 10000) {
+             res.json(recentUpdates);
+             return;
+        }
 
-  // If the client's stateSequence matches the server's current stateSequence, return a null update
-  if (stateIndex === stateSequence) {
-    // console.log(`Client's stateSequence (${stateIndex}) matches the server. No updates to send.`);
-    return res.json({ updates: null });
-  }
+        // Synchronization Guardrail: Drift Detection
+        // If the client is asking for updates older than what we have in the buffer,
+        // it means they missed data that has fallen off the edge.
+        // We must force them to reload.
+        if (recentUpdates.length >= MAX_RECENT_UPDATES) {
+             const oldestAvailable = recentUpdates[0].timestamp * 1000;
+             if (since < oldestAvailable) {
+                 res.json({ reset: true, reason: 'client_too_far_behind' });
+                 return;
+             }
+        }
 
-  // If the difference between the server's stateSequence and the client's stateIndex is greater than MAX_UPDATES, return the full state
-  if (stateSequence - stateIndex > MAX_UPDATES) {
-    console.log(`Client requested stateIndex ${stateIndex}, which is too old. Returning full state.`);
-    return res.json(getFullState()); // Full canvas state returned if the client's state is outdated
-  }
-
-  // Otherwise, return updates since the provided state index
-  const updatesSince = getUpdatesSince(stateIndex);
-  // console.log(`Sent update for state ${stateSequence} from state. ${stateIndex}`);
-
-  res.json(updatesSince);
+        const filtered = recentUpdates.filter(u => (u.timestamp * 1000) > since);
+        res.json(filtered);
+    } else {
+        res.json(recentUpdates);
+    }
 });
 
-// Start the server
+// Config Endpoint
+app.get('/api/config', (req, res) => {
+    res.json(CONFIG);
+});
+
+// Admin endpoint to set warp
+app.post('/api/config/warp/:factor', (req, res) => {
+    const factor = parseInt(req.params.factor);
+    if (!isNaN(factor)) {
+        CONFIG.timeWarpFactor = factor;
+        res.json({ success: true, timeWarpFactor: CONFIG.timeWarpFactor });
+    } else {
+        res.status(400).json({ error: 'Invalid factor' });
+    }
+});
+
 app.listen(PORT, () => {
   console.log(`Server is running on http://localhost:${PORT}`);
 });
